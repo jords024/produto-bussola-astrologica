@@ -244,3 +244,17 @@ class AiModelConfig(Base):
     daily_limit_fallback_model = Column(String, nullable=False, default="gpt-4o-mini")
     updated_by = Column(String, nullable=True)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class McpToken(Base):
+    """Tokens de acesso gerados no painel para autenticar interfaces externas no servidor MCP."""
+    __tablename__ = "mcp_tokens"
+
+    id = Column(UUID(as_uuid=False), primary_key=True, default=gen_uuid)
+    name = Column(String(120), nullable=False)
+    token_hash = Column(String(64), unique=True, index=True, nullable=False)
+    token_prefix = Column(String(32), nullable=False)
+    is_active = Column(Boolean, nullable=False, default=True)
+    created_by_id = Column(UUID(as_uuid=False), ForeignKey("users.id"), nullable=True)
+    last_used_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)

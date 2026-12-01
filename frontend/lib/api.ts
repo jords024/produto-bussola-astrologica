@@ -17,7 +17,7 @@ export function getBaseUrl(): string {
     const hostname = window.location.hostname;
     // Ambiente local
     if (hostname === "localhost" || hostname === "127.0.0.1") {
-      return "http://localhost:8005";
+      return "http://localhost:8349";
     }
 
     // Se estiver em subdomínio como 'bussolaappfront.dominio.com', tenta inferir 'bussolaappback.dominio.com' ou 'bussolaappapi...'
@@ -33,7 +33,7 @@ export function getBaseUrl(): string {
     return `${protocol}//api-${hostname}`;
   }
 
-  return "http://localhost:8005";
+  return "http://localhost:8349";
 }
 
 function getToken(): string | null {

@@ -44,7 +44,7 @@ services:
       - RESEND_FROM=${RESEND_FROM:-}
       - DASHBOARD_URL=${DASHBOARD_URL:-http://localhost:3000}
     ports:
-      - "8005:8000"
+      - "8349:8000"
     volumes:
       - ../backend:/app
       - /var/run/docker.sock:/var/run/docker.sock:ro
@@ -61,7 +61,7 @@ services:
     depends_on:
       - backend
     environment:
-      - NEXT_PUBLIC_API_URL=http://localhost:8005
+      - NEXT_PUBLIC_API_URL=http://localhost:8349
     ports:
       - "3000:3000"
     volumes:

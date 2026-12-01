@@ -1,4 +1,4 @@
-# 🧭 Bússola Astrológica (`v1.0.15`)
+# 🧭 Bússola Astrológica (`v1.0.16`)
 
 Plataforma SaaS completa de astrologia e autoconhecimento com cálculo astronômico preciso, geração automatizada de mandalas SVG interativas com zoom/pan, relatórios em PDF, podcast cósmico com IA, área exclusiva de membros e painel de gestão com backup automático na nuvem.
 
@@ -10,6 +10,7 @@ Plataforma SaaS completa de astrologia e autoconhecimento com cálculo astronôm
 - **Diário de Bordo Inteligente:** Histórico unificado com paginação elegante de até 20 itens por página, atualização automática ao gerar novas análises e filtros rápidos.
 - **Segurança & Sanitização de Entradas:** Sanitização rigorosa tanto no Frontend quanto no Backend contra injeções de HTML, templates e comandos indesejados nas perguntas do aluno.
 - **API Externa de Convites & Upgrades:** Endpoints autenticados via `X-API-Key` para emissão automatizada de links (`POST /admin/invites`), consulta por token (`GET /admin/invites/{token}`) e atualização/upgrade de convites ou contas já criadas (`PATCH`/`PUT /admin/invites/{token}`) via `used_by_id` com proteção `upgrade_only` contra ordem invertida de webhooks.
+- **Servidor MCP (`/mcp`):** Endpoint Streamable HTTP (JSON-RPC 2.0) protegido por `MCP_API_KEY` e rate limit em 2 camadas (global + por categoria `read`/`write`/`batch`), com 13 tools de Gestão de Usuários e Convites — incluindo criação automática completa (`criar_usuario` com senha forte, link de redefinição e envio opcional de boas-vindas) e atualização completa (`atualizar_usuario`), sem exclusão definitiva.
 - **Múltiplos Perfis & Banner de Upsell:** Suporte a cadastro e leitura para terceiros com banner configurável via `MULTI_PROFILES_UPSELL_URL` nas telas de "A Leitura do Dia" e "Coleta de Informações" (oculto automaticamente quando o recurso está liberado ou quando a variável não está definida).
 - **Cálculo Astronômico Preciso:** Posicionamento de planetas, cúspides de casas e aspectos utilizando astronomia real (`kerykeion`, `pyswisseph`).
 - **Mandala Astrológica Interativa:** Renderização SVG em alta definição, controles de tela cheia (100vw x 100vh), zoom in/out via botões e scroll do mouse, e navegação por arraste.
@@ -58,8 +59,8 @@ Plataforma SaaS completa de astrologia e autoconhecimento com cálculo astronôm
 2. **Acessar os serviços:**
    - **Frontend:** [http://localhost:3000](http://localhost:3000)
    - **Painel Administrativo:** [http://localhost:3000/admin/](http://localhost:3000/admin/)
-   - **Backend API (Docs):** [http://localhost:8005/docs](http://localhost:8005/docs)
-   - **Healthcheck:** [http://localhost:8005/health](http://localhost:8005/health)
+   - **Backend API (Docs):** [http://localhost:8349/docs](http://localhost:8349/docs)
+   - **Healthcheck:** [http://localhost:8349/health](http://localhost:8349/health)
 
 3. **Executar Testes Unitários:**
    - **Frontend:** `docker exec bussolaapp_frontend npm test -- --run`

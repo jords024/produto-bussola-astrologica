@@ -171,3 +171,19 @@ Este documento registra todas as alterações estruturais realizadas nas tabelas
   - `user_invites.allow_multiple_profiles` (BOOLEAN, Default FALSE)
   - `user_invites.max_extra_profiles` (INTEGER, Nullable — `NULL` indica ilimitado quando ativo)
 - **Script de Migração:** `backend/scripts/add_invite_multiple_profiles_columns.py` (também aplicado automaticamente via `ensure_schema` no startup).
+
+---
+
+### [2026-12-01] Criação da Tabela `mcp_tokens`
+- **Tabela Afetada:** `mcp_tokens` (Nova tabela)
+- **Objetivo:** Armazenar tokens de acesso gerados no painel administrativo (aba **Servidor MCP**) para autenticar interfaces externas no endpoint `/mcp`. Apenas o hash SHA-256 e o prefixo mascarado são persistidos no banco.
+- **Colunas Criadas:**
+  - `id` (UUID, Primary Key)
+  - `name` (VARCHAR(120), Not Null)
+  - `token_hash` (VARCHAR(64), Unique, Indexed, Not Null)
+  - `token_prefix` (VARCHAR(32), Not Null)
+  - `is_active` (BOOLEAN, Not Null, Default TRUE)
+  - `created_by_id` (UUID, Nullable, Foreign Key -> `users.id`)
+  - `last_used_at` (TIMESTAMP, Nullable)
+  - `created_at` (TIMESTAMP, Default CURRENT_TIMESTAMP)
+- **Script de Migração:** `backend/scripts/add_mcp_tokens_table.py`

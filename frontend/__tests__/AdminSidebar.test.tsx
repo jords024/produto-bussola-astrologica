@@ -50,6 +50,8 @@ describe("AdminSidebar Component", () => {
       expect(screen.getAllByRole("button", { name: /backup automático/i }).length).toBeGreaterThan(0);
       expect(screen.getAllByRole("button", { name: /sistema de logs/i }).length).toBeGreaterThan(0);
       expect(screen.getAllByRole("button", { name: /gestão de usuários/i }).length).toBeGreaterThan(0);
+      expect(screen.getAllByRole("button", { name: /modelos de ia/i }).length).toBeGreaterThan(0);
+      expect(screen.getAllByRole("button", { name: /servidor mcp/i }).length).toBeGreaterThan(0);
       expect(screen.getAllByRole("button", { name: /sair/i }).length).toBeGreaterThan(0);
     });
 

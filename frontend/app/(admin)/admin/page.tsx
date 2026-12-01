@@ -15,6 +15,7 @@ import ComeceAqui from "@/components/ComeceAqui";
 import BackupAutomatico from "@/components/backup/BackupAutomatico";
 import GerenciamentoLogs from "@/components/GerenciamentoLogs";
 import ConfiguracoesIA from "@/components/ConfiguracoesIA";
+import ServidorMcp from "@/components/ServidorMcp";
 import PwaInstallBanner from "@/components/PwaInstallBanner";
 import { usePwaInstall } from "@/lib/usePwaInstall";
 
@@ -81,7 +82,7 @@ export default function AdminPage() {
       });
   }, []);
 
-  const ADMIN_ONLY_TABS = new Set(["gestao_usuarios", "backup_automatico", "sistema_logs", "pesquisa", "historico", "financeiro"]);
+  const ADMIN_ONLY_TABS = new Set(["gestao_usuarios", "backup_automatico", "sistema_logs", "pesquisa", "historico", "financeiro", "configuracoes_ia", "servidor_mcp"]);
 
   const resolveTabName = (tab: string, role: string | null) => {
     if (tab === "dados" || tab === "coleta") return "dados";
@@ -233,6 +234,8 @@ export default function AdminPage() {
                 ? "Comece Aqui"
                 : activeTab === "configuracoes_ia"
                 ? "Modelos de IA"
+                : activeTab === "servidor_mcp"
+                ? "Servidor MCP"
                 : "Gestão de Usuários"}
             </h1>
           </div>
@@ -305,6 +308,9 @@ export default function AdminPage() {
           {papel === "admin" && !["comece_aqui", "leitura", "bussola", "diario", "dados"].includes(activeTab) && (<>
           {/* Aba Configurações de Modelos de IA */}
           {activeTab === "configuracoes_ia" && <ConfiguracoesIA />}
+
+          {/* Aba Servidor MCP */}
+          {activeTab === "servidor_mcp" && <ServidorMcp />}
 
           {/* Aba Pesquisa de Clientes */}
           {activeTab === "pesquisa" && (
