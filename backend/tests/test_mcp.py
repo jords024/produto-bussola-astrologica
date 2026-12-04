@@ -456,3 +456,24 @@ def test_mcp_admin_tokens_e_autenticacao_no_endpoint():
                     db.commit()
             finally:
                 db.close()
+
+
+def test_mcp_admin_info_respeita_x_forwarded_proto_https():
+    db = SessionLocal()
+    try:
+        admin = db.query(User).filter(User.role == "admin", User.is_active == True).first()
+        assert admin is not None
+        admin_jwt = create_token(str(admin.id), admin.role)
+    finally:
+        db.close()
+
+    res = client.get(
+        "/admin/mcp/info",
+        headers={
+            "Authorization": f"Bearer {admin_jwt}",
+            "X-Forwarded-Proto": "https",
+            "X-Forwarded-Host": "bussolaappback.aryaraj.shop",
+        },
+    )
+    assert res.status_code == 200
+    assert res.json()["mcp_url"] == "https://bussolaappback.aryaraj.shop/mcp"

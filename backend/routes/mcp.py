@@ -125,13 +125,33 @@ class CreateMcpTokenRequest(BaseModel):
     name: str = Field(..., min_length=2, max_length=120, description="Identificação da interface/cliente")
 
 
+def _resolve_public_base_url(request: Request) -> str:
+    """Resolve a URL pública do backend respeitando headers de proxy reverso (Traefik/Nginx)."""
+    forwarded_proto = (request.headers.get("x-forwarded-proto") or "").split(",")[0].strip().lower()
+    forwarded_host = (request.headers.get("x-forwarded-host") or request.headers.get("host") or "").split(",")[0].strip()
+
+    if forwarded_host:
+        scheme = forwarded_proto or request.url.scheme
+        host_lower = forwarded_host.lower()
+        is_local = (
+            host_lower.startswith("localhost")
+            or host_lower.startswith("127.0.0.1")
+            or host_lower.startswith("testserver")
+        )
+        if scheme == "http" and not is_local:
+            scheme = "https"
+        return f"{scheme}://{forwarded_host}".rstrip("/")
+
+    return str(request.base_url).rstrip("/")
+
+
 @admin_router.get("/info")
 def get_admin_mcp_info(
     request: Request,
     admin_user: User = Depends(require_admin),
 ):
     """Retorna URL do servidor MCP, limites de taxa e catálogo de tools para o painel."""
-    base_url = str(request.base_url).rstrip("/")
+    base_url = _resolve_public_base_url(request)
     return {
         "mcp_url": f"{base_url}/mcp",
         "server_name": MCP_SERVER_NAME,
