@@ -1,4 +1,4 @@
-# 🧭 Bússola Astrológica (`v1.0.16`)
+# 🧭 Bússola Astrológica (`v1.0.17`)
 
 Plataforma SaaS completa de astrologia e autoconhecimento com cálculo astronômico preciso, geração automatizada de mandalas SVG interativas com zoom/pan, relatórios em PDF, podcast cósmico com IA, área exclusiva de membros e painel de gestão com backup automático na nuvem.
 
@@ -32,7 +32,7 @@ Plataforma SaaS completa de astrologia e autoconhecimento com cálculo astronôm
 - **Framework:** Next.js 14 (App Router)
 - **Linguagem:** TypeScript
 - **Estilização:** Tailwind CSS (tema Glassmorphism & Neon)
-- **Testes Unitários:** Vitest & React Testing Library (227 testes unitários - 100% aprovados)
+- **Testes Unitários:** Vitest & React Testing Library (230 testes unitários - 100% aprovados)
 
 ### Backend
 - **Framework:** FastAPI / Python 3.11

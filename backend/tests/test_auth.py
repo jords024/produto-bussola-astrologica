@@ -36,24 +36,28 @@ def test_login_invalid_credentials():
     assert response.status_code == 401
     assert response.json()["detail"] == "Credenciais inválidas"
 
-def test_admin_login_rejects_default_backdoors():
+def test_admin_login_rejects_default_backdoors(monkeypatch):
     """Garante que senhas mestres antigas/padrão como 123456 ou bussola123 são rejeitadas se não forem a senha real."""
-    seed_admin()
     super_admin_email = os.getenv("SUPER_ADMIN_EMAIL", "admin@sirius.com")
+    monkeypatch.setenv("SUPER_ADMIN_PASSWORD", "SenhaForteReal#2026")
+    seed_admin()
+    try:
+        # Tentativa com 123456 (não configurada como senha)
+        res_123 = client.post("/auth/login", json={
+            "email": super_admin_email,
+            "password": "123456"
+        })
+        assert res_123.status_code == 401
+        assert res_123.json()["detail"] == "Credenciais inválidas"
 
-    # Tentativa com 123456 (não configurada como senha)
-    res_123 = client.post("/auth/login", json={
-        "email": super_admin_email,
-        "password": "123456"
-    })
-    assert res_123.status_code == 401
-    assert res_123.json()["detail"] == "Credenciais inválidas"
-
-    # Tentativa com bussola123
-    res_bussola = client.post("/auth/login", json={
-        "email": super_admin_email,
-        "password": "bussola123"
-    })
-    assert res_bussola.status_code == 401
-    assert res_bussola.json()["detail"] == "Credenciais inválidas"
+        # Tentativa com bussola123
+        res_bussola = client.post("/auth/login", json={
+            "email": super_admin_email,
+            "password": "bussola123"
+        })
+        assert res_bussola.status_code == 401
+        assert res_bussola.json()["detail"] == "Credenciais inválidas"
+    finally:
+        monkeypatch.undo()
+        seed_admin()
 

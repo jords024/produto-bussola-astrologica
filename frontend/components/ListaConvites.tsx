@@ -18,7 +18,10 @@ export interface PanelInvite {
   created_at: string;
   is_used: boolean;
   used_at: string | null;
-  status: "active" | "used" | "expired";
+  status: "active" | "used" | "expired" | "revoked";
+  revoked_at?: string | null;
+  revoked_reason?: string | null;
+  auto_revoked?: boolean;
   invite_path: string;
 }
 
@@ -230,6 +233,7 @@ export default function ListaConvites() {
             <option value="active">Disponível (Ativo)</option>
             <option value="used">Utilizado</option>
             <option value="expired">Expirado</option>
+            <option value="revoked">Revogado</option>
           </select>
 
           <select

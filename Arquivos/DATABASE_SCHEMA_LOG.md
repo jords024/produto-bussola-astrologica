@@ -187,3 +187,16 @@ Este documento registra todas as alterações estruturais realizadas nas tabelas
   - `last_used_at` (TIMESTAMP, Nullable)
   - `created_at` (TIMESTAMP, Default CURRENT_TIMESTAMP)
 - **Script de Migração:** `backend/scripts/add_mcp_tokens_table.py`
+
+---
+
+### [2026-12-04] Rastreamento de Atividade, Suspensão de Usuários e Revogação de Convites
+- **Tabelas Afetadas:** `users`, `user_invites`
+- **Objetivo:** Registrar a última atividade autenticada do usuário (`last_seen_at`), suportar suspensão de contas por reembolso/chargeback (`suspended_at`, `suspension_reason`) e revogação de convites ainda não utilizados (`revoked_at`, `revoked_reason`).
+- **Colunas Criadas:**
+  - `users.last_seen_at` (TIMESTAMP, Nullable)
+  - `users.suspended_at` (TIMESTAMP, Nullable)
+  - `users.suspension_reason` (TEXT, Nullable)
+  - `user_invites.revoked_at` (TIMESTAMP, Nullable)
+  - `user_invites.revoked_reason` (TEXT, Nullable)
+- **Script de Migração:** `backend/scripts/add_activity_suspension_revocation_columns.py` (também aplicado automaticamente via `ensure_schema` no startup).

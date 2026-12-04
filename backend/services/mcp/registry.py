@@ -18,6 +18,19 @@ from services.mcp.tools_invites import (
     tool_criar_convite,
     tool_listar_convites,
     tool_obter_convite,
+    tool_revogar_convites,
+)
+from services.mcp.tools_metrics import (
+    tool_custo_ia,
+    tool_listar_perguntas_alunos,
+    tool_listar_usuarios_inativos,
+    tool_reativar_usuario,
+    tool_resumo_perfis_extras,
+    tool_retencao_por_coorte,
+    tool_suspender_usuario,
+    tool_uso_por_area,
+    tool_uso_por_periodo,
+    tool_usuarios_no_limite,
 )
 from services.mcp.tools_users import (
     tool_atualizar_acesso_perfis_em_lote,
@@ -96,7 +109,7 @@ _TOOLS: List[McpToolDef] = [
     ),
     McpToolDef(
         name="listar_usuarios",
-        description="Lista usuários do sistema com paginação real no banco, filtros e consumo de IA.",
+        description="Lista usuários do sistema com paginação real no banco, filtros (incl. sem vencimento e inatividade), consumo de IA e último acesso.",
         category="read",
         input_schema={
             "type": "object",
@@ -105,6 +118,8 @@ _TOOLS: List[McpToolDef] = [
                 "role": {"type": "string", "enum": ["client", "internal_client", "admin"]},
                 "start_date": {"type": "string", "description": "Data inicial YYYY-MM-DD."},
                 "end_date": {"type": "string", "description": "Data final YYYY-MM-DD."},
+                "sem_vencimento": {"type": "boolean", "description": "Só alunos sem data de expiração de acesso."},
+                "inativo_ha_dias": {"type": "integer", "minimum": 1, "description": "Só quem não acessa nem gera leitura há N dias."},
                 "sort_order": {"type": "string", "enum": ["asc", "desc"], "default": "desc"},
                 "page": {"type": "integer", "minimum": 1, "default": 1},
                 "limit": {"type": "integer", "minimum": 1, "maximum": 100, "default": 20},
@@ -275,12 +290,12 @@ _TOOLS: List[McpToolDef] = [
     ),
     McpToolDef(
         name="listar_convites",
-        description="Lista convites gerados com paginação e filtro opcional por status (active, used, expired).",
+        description="Lista convites gerados com paginação e filtro opcional por status (active, used, expired, revoked).",
         category="read",
         input_schema={
             "type": "object",
             "properties": {
-                "status": {"type": "string", "enum": ["active", "used", "expired"]},
+                "status": {"type": "string", "enum": ["active", "used", "expired", "revoked"]},
                 "page": {"type": "integer", "minimum": 1, "default": 1},
                 "limit": {"type": "integer", "minimum": 1, "maximum": 100, "default": 20},
             },
@@ -321,6 +336,195 @@ _TOOLS: List[McpToolDef] = [
             "additionalProperties": False,
         },
         handler=tool_atualizar_convite,
+    ),
+    McpToolDef(
+        name="revogar_convites",
+        description="Revoga convites não usados (por ids, tokens ou idade). Por padrão só simula (dry_run=true). Convites sem uso e sem validade própria também são revogados automaticamente após INVITE_AUTO_REVOKE_DAYS (padrão 30).",
+        category="batch",
+        input_schema={
+            "type": "object",
+            "properties": {
+                "ids": {"type": "array", "items": {"type": "string"}},
+                "tokens": {"type": "array", "items": {"type": "string"}},
+                "criados_ha_mais_de_dias": {"type": "integer", "minimum": 0},
+                "motivo": {"type": "string"},
+                "dry_run": {"type": "boolean", "default": True},
+            },
+            "additionalProperties": False,
+        },
+        handler=tool_revogar_convites,
+    ),
+    McpToolDef(
+        name="listar_usuarios_inativos",
+        description="Alunos sem acesso (ou sem gerar leitura com IA) há N dias, com WhatsApp, uso 7d/30d e última atividade. Para reengajamento antes de reembolso.",
+        category="read",
+        input_schema={
+            "type": "object",
+            "properties": {
+                "dias": {"type": "integer", "minimum": 1, "default": 7},
+                "criterio": {"type": "string", "enum": ["acesso", "ia"], "default": "acesso"},
+                "role": {"type": "string", "enum": ["client", "internal_client", "admin", "todos"], "description": "Padrão: todos exceto admin."},
+                "incluir_suspensos": {"type": "boolean", "default": False},
+                "incluir_expirados": {"type": "boolean", "default": False},
+                "page": {"type": "integer", "minimum": 1, "default": 1},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 100, "default": 20},
+            },
+            "additionalProperties": False,
+        },
+        handler=tool_listar_usuarios_inativos,
+    ),
+    McpToolDef(
+        name="uso_por_periodo",
+        description="Leituras com IA, alunos ativos, tokens e custo por dia, semana, mês ou por usuário em um período.",
+        category="read",
+        input_schema={
+            "type": "object",
+            "properties": {
+                "data_inicio": {"type": "string", "description": "YYYY-MM-DD (horário de Brasília). Padrão: 30 dias atrás."},
+                "data_fim": {"type": "string", "description": "YYYY-MM-DD (horário de Brasília). Padrão: hoje."},
+                "agrupar": {"type": "string", "enum": ["dia", "semana", "mes", "usuario"], "default": "dia"},
+                "user_id": {"type": "string"},
+                "email": {"type": "string"},
+                "role": {"type": "string", "enum": ["client", "internal_client", "admin", "todos"], "description": "Padrão: todos exceto admin."},
+                "top": {"type": "integer", "minimum": 1, "maximum": 500, "default": 50},
+            },
+            "additionalProperties": False,
+        },
+        handler=tool_uso_por_periodo,
+    ),
+    McpToolDef(
+        name="retencao_por_coorte",
+        description="Retenção por semana de cadastro: % de alunos que geram leitura na semana 1, 2, 3... após o cadastro.",
+        category="read",
+        input_schema={
+            "type": "object",
+            "properties": {
+                "semanas": {"type": "integer", "minimum": 1, "maximum": 12, "default": 4},
+                "cadastro_inicio": {"type": "string", "description": "YYYY-MM-DD. Padrão: 90 dias atrás."},
+                "cadastro_fim": {"type": "string", "description": "YYYY-MM-DD. Padrão: hoje."},
+                "role": {"type": "string", "enum": ["client", "internal_client", "admin", "todos"], "description": "Padrão: todos exceto admin."},
+            },
+            "additionalProperties": False,
+        },
+        handler=tool_retencao_por_coorte,
+    ),
+    McpToolDef(
+        name="usuarios_no_limite",
+        description="Alunos que bateram (ou estão perto de) o limite diário ou total de leituras: leads de upsell.",
+        category="read",
+        input_schema={
+            "type": "object",
+            "properties": {
+                "tipo": {"type": "string", "enum": ["diario", "total", "ambos"], "default": "ambos"},
+                "perto_de_pct": {"type": "integer", "minimum": 1, "maximum": 100, "default": 100},
+                "dias_historico": {"type": "integer", "minimum": 0, "maximum": 365, "default": 30},
+                "role": {"type": "string", "enum": ["client", "internal_client", "admin", "todos"], "description": "Padrão: todos exceto admin."},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 500, "default": 100},
+            },
+            "additionalProperties": False,
+        },
+        handler=tool_usuarios_no_limite,
+    ),
+    McpToolDef(
+        name="custo_ia",
+        description="Custo de IA (USD e BRL) por aluno ou por período, com custo médio por leitura, por aluno ativo e projeção de 30 dias.",
+        category="read",
+        input_schema={
+            "type": "object",
+            "properties": {
+                "data_inicio": {"type": "string", "description": "YYYY-MM-DD (horário de Brasília). Padrão: 30 dias atrás."},
+                "data_fim": {"type": "string", "description": "YYYY-MM-DD (horário de Brasília). Padrão: hoje."},
+                "agrupar": {"type": "string", "enum": ["usuario", "dia", "semana", "mes"], "default": "usuario"},
+                "ordenar": {"type": "string", "enum": ["custo", "requisicoes"], "default": "custo"},
+                "top": {"type": "integer", "minimum": 1, "maximum": 500, "default": 20},
+                "user_id": {"type": "string"},
+                "email": {"type": "string"},
+                "role": {"type": "string", "enum": ["client", "internal_client", "admin", "todos"], "description": "Padrão: todos exceto admin."},
+            },
+            "additionalProperties": False,
+        },
+        handler=tool_custo_ia,
+    ),
+    McpToolDef(
+        name="suspender_usuario",
+        description="Suspende a conta na hora (ex.: reembolso ou chargeback). O aluno perde o acesso imediatamente.",
+        category="write",
+        input_schema={
+            "type": "object",
+            "properties": {
+                "user_id": {"type": "string"},
+                "email": {"type": "string"},
+                "motivo": {"type": "string"},
+            },
+            "additionalProperties": False,
+        },
+        handler=tool_suspender_usuario,
+    ),
+    McpToolDef(
+        name="reativar_usuario",
+        description="Reativa uma conta suspensa.",
+        category="write",
+        input_schema={
+            "type": "object",
+            "properties": {
+                "user_id": {"type": "string"},
+                "email": {"type": "string"},
+            },
+            "additionalProperties": False,
+        },
+        handler=tool_reativar_usuario,
+    ),
+    McpToolDef(
+        name="listar_perguntas_alunos",
+        description="Perguntas que os alunos fizeram nas leituras, com nome e e-mail do aluno, área, data e a resposta (síntese da IA e interpretações por planeta). Dados pessoais: anonimize antes de publicar.",
+        category="read",
+        input_schema={
+            "type": "object",
+            "properties": {
+                "data_inicio": {"type": "string", "description": "YYYY-MM-DD (horário de Brasília). Padrão: 30 dias atrás."},
+                "data_fim": {"type": "string", "description": "YYYY-MM-DD (horário de Brasília). Padrão: hoje."},
+                "area": {"type": "string", "description": "carreira, dinheiro, relacao, familia, corpo, direcao..."},
+                "busca": {"type": "string", "description": "Texto na pergunta ou na resposta."},
+                "user_id": {"type": "string"},
+                "email": {"type": "string"},
+                "somente_com_pergunta": {"type": "boolean", "default": True},
+                "incluir_resposta": {"type": "boolean", "default": True},
+                "role": {"type": "string", "enum": ["client", "internal_client", "admin", "todos"], "description": "Padrão: todos exceto admin."},
+                "page": {"type": "integer", "minimum": 1, "default": 1},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 50, "default": 20},
+            },
+            "additionalProperties": False,
+        },
+        handler=tool_listar_perguntas_alunos,
+    ),
+    McpToolDef(
+        name="uso_por_area",
+        description="Leituras agregadas por área de vida (carreira, dinheiro, relação...) e tipo (dia/período): o que os alunos mais consultam.",
+        category="read",
+        input_schema={
+            "type": "object",
+            "properties": {
+                "data_inicio": {"type": "string", "description": "YYYY-MM-DD (horário de Brasília). Padrão: 30 dias atrás."},
+                "data_fim": {"type": "string", "description": "YYYY-MM-DD (horário de Brasília). Padrão: hoje."},
+                "role": {"type": "string", "enum": ["client", "internal_client", "admin", "todos"], "description": "Padrão: todos exceto admin."},
+            },
+            "additionalProperties": False,
+        },
+        handler=tool_uso_por_area,
+    ),
+    McpToolDef(
+        name="resumo_perfis_extras",
+        description="Adoção de múltiplos perfis: quantos alunos têm permissão, quantos usam, distribuição, relações mais comuns e top usuários.",
+        category="read",
+        input_schema={
+            "type": "object",
+            "properties": {
+                "dias": {"type": "integer", "minimum": 1, "default": 30, "description": "Janela para contar leituras feitas para perfis extras."},
+                "top": {"type": "integer", "minimum": 1, "maximum": 200, "default": 20},
+            },
+            "additionalProperties": False,
+        },
+        handler=tool_resumo_perfis_extras,
     ),
 ]
 

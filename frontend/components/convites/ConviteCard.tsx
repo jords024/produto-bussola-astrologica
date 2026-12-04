@@ -73,6 +73,14 @@ export default function ConviteCard({
                 ✕ Expirado
               </span>
             )}
+            {inv.status === "revoked" && (
+              <span
+                title={inv.revoked_reason || undefined}
+                className="text-[10px] px-2 py-0.5 rounded-full font-semibold bg-zinc-500/15 text-zinc-300 border border-zinc-500/30 flex items-center gap-1"
+              >
+                ⊘ Revogado{inv.auto_revoked ? " (automático)" : ""}
+              </span>
+            )}
 
             <span className="text-xs" style={{ color: "#8b87b8" }}>
               {inv.validity_type === "never" ? "♾️ Nunca expira" : `⏱️ Validade de ${inv.validity_type}`}

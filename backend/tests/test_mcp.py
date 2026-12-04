@@ -111,7 +111,7 @@ def test_mcp_auth_desabilitado_sem_env():
 def test_mcp_auth_valida_bearer_e_x_api_key():
     r1 = client.get("/mcp", headers=_mcp_headers(use_bearer=True))
     assert r1.status_code == 200
-    assert r1.json()["tools_count"] == 13
+    assert r1.json()["tools_count"] == 24
 
     r2 = _rpc("ping", headers=_mcp_headers(use_bearer=False))
     assert r2.status_code == 200
@@ -136,7 +136,7 @@ def test_mcp_protocolo_initialize_e_tools_list():
     assert list_res.status_code == 200
     tools = list_res.json()["result"]["tools"]
     names = {t["name"] for t in tools}
-    assert len(tools) == 13
+    assert len(tools) == 24
     assert "criar_usuario" in names
     assert "deletar_usuario" not in names
     assert "excluir_usuario" not in names
@@ -403,7 +403,7 @@ def test_mcp_admin_tokens_e_autenticacao_no_endpoint():
         assert info_res.status_code == 200
         info = info_res.json()
         assert info["mcp_url"].endswith("/mcp")
-        assert len(info["tools"]) == 13
+        assert len(info["tools"]) == 24
 
         # 2. POST /admin/mcp/tokens
         create_res = client.post("/admin/mcp/tokens", headers=admin_headers, json={"name": "Claude Teste"})

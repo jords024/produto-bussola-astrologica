@@ -32,6 +32,52 @@ def test_ensure_schema_adds_missing_column_idempotently(tmp_path):
     assert added_again == []
 
 
+def test_ensure_schema_sqlite_creates_table_and_missing_columns(tmp_path):
+    """Testa em SQLite limpo a criação automática de tabela nova e adição idempotente de colunas."""
+    from sqlalchemy import Boolean, DateTime, Text
+
+    db_file = tmp_path / "full_app_schema.db"
+    sqlite_engine = create_engine(f"sqlite:///{db_file}")
+
+    try:
+        # 1. Criação de tabela do zero
+        SqliteBaseV1 = declarative_base()
+
+        class SyncDemoV1(SqliteBaseV1):
+            __tablename__ = "sync_demo"
+            id = Column(String, primary_key=True)
+
+        ensure_schema(sqlite_engine, SqliteBaseV1)
+        assert "sync_demo" in set(inspect(sqlite_engine).get_table_names())
+
+        # 2. Evolução do modelo com novas colunas (simulando last_seen_at, suspended_at, suspension_reason, active)
+        SqliteBaseV2 = declarative_base()
+
+        class SyncDemoV2(SqliteBaseV2):
+            __tablename__ = "sync_demo"
+            id = Column(String, primary_key=True)
+            last_seen_at = Column(DateTime, nullable=True)
+            suspended_at = Column(DateTime, nullable=True)
+            suspension_reason = Column(Text, nullable=True)
+            is_active = Column(Boolean, default=True)
+
+        added = ensure_schema(sqlite_engine, SqliteBaseV2)
+        assert set(added) == {
+            "sync_demo.last_seen_at",
+            "sync_demo.suspended_at",
+            "sync_demo.suspension_reason",
+            "sync_demo.is_active",
+        }
+
+        cols = {c["name"] for c in inspect(sqlite_engine).get_columns("sync_demo")}
+        assert {"id", "last_seen_at", "suspended_at", "suspension_reason", "is_active"}.issubset(cols)
+
+        # 3. Idempotência na segunda execução
+        assert ensure_schema(sqlite_engine, SqliteBaseV2) == []
+    finally:
+        sqlite_engine.dispose()
+
+
 def test_ensure_schema_postgres_creates_tables_and_missing_columns():
     """Testa em banco PostgreSQL temporário a criação do zero e adição automática de colunas."""
     raw_url = os.getenv("TEST_DATABASE_URL") or os.getenv("DATABASE_URL") or ""
@@ -69,27 +115,48 @@ def test_ensure_schema_postgres_creates_tables_and_missing_columns():
             model_cols = {c.name for c in table.columns}
             assert model_cols.issubset(existing_cols)
 
-        # 2. Remoção simulada de 4 colunas reais e reconstrução automática
+        # 2. Remoção simulada de colunas reais e reconstrução automática
         with pg_engine.begin() as conn:
             conn.execute(text('ALTER TABLE "user_invites" DROP COLUMN "allow_multiple_profiles"'))
             conn.execute(text('ALTER TABLE "user_invites" DROP COLUMN "max_extra_profiles"'))
+            conn.execute(text('ALTER TABLE "user_invites" DROP COLUMN "revoked_at"'))
+            conn.execute(text('ALTER TABLE "user_invites" DROP COLUMN "revoked_reason"'))
             conn.execute(text('ALTER TABLE "users" DROP COLUMN "request_limit_mode"'))
             conn.execute(text('ALTER TABLE "users" DROP COLUMN "allow_multiple_profiles"'))
+            conn.execute(text('ALTER TABLE "users" DROP COLUMN "last_seen_at"'))
+            conn.execute(text('ALTER TABLE "users" DROP COLUMN "suspended_at"'))
+            conn.execute(text('ALTER TABLE "users" DROP COLUMN "suspension_reason"'))
 
         added = ensure_schema(pg_engine, AppBase)
         expected_added = {
             "user_invites.allow_multiple_profiles",
             "user_invites.max_extra_profiles",
+            "user_invites.revoked_at",
+            "user_invites.revoked_reason",
             "users.request_limit_mode",
             "users.allow_multiple_profiles",
+            "users.last_seen_at",
+            "users.suspended_at",
+            "users.suspension_reason",
         }
         assert expected_added.issubset(set(added))
 
         inspector_after = inspect(pg_engine)
         invite_cols = {c["name"] for c in inspector_after.get_columns("user_invites")}
         user_cols = {c["name"] for c in inspector_after.get_columns("users")}
-        assert {"allow_multiple_profiles", "max_extra_profiles"}.issubset(invite_cols)
-        assert {"request_limit_mode", "allow_multiple_profiles"}.issubset(user_cols)
+        assert {
+            "allow_multiple_profiles",
+            "max_extra_profiles",
+            "revoked_at",
+            "revoked_reason",
+        }.issubset(invite_cols)
+        assert {
+            "request_limit_mode",
+            "allow_multiple_profiles",
+            "last_seen_at",
+            "suspended_at",
+            "suspension_reason",
+        }.issubset(user_cols)
 
         # 3. Idempotência: nenhuma coluna faltante na segunda execução
         assert ensure_schema(pg_engine, AppBase) == []

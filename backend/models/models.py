@@ -50,6 +50,9 @@ class User(Base):
     ai_model_daily_limit = Column(String, nullable=True)   # sobrescrita por aluno na fase de limite diário
     email_status = Column(String, default="not_sent")   # not_sent | sent | failed
     email_sent_at = Column(DateTime, nullable=True)
+    last_seen_at = Column(DateTime, nullable=True)        # última requisição autenticada (atualizada no máx. a cada 10 min)
+    suspended_at = Column(DateTime, nullable=True)        # preenchido ao suspender (reembolso/chargeback)
+    suspension_reason = Column(Text, nullable=True)
 
     charts = relationship("Chart", back_populates="user")
 
@@ -124,6 +127,8 @@ class UserInvite(Base):
     is_used = Column(Boolean, nullable=False, default=False)
     used_at = Column(DateTime, nullable=True)
     used_by_id = Column(UUID(as_uuid=False), ForeignKey("users.id"), nullable=True)
+    revoked_at = Column(DateTime, nullable=True)
+    revoked_reason = Column(Text, nullable=True)
 
 
 class RegistrationVerification(Base):

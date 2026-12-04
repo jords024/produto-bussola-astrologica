@@ -26,3 +26,7 @@ backend/backend.log
 
 # Backups locais pré-refatoração
 backup/
+backups_refactor/
+
+# Uploads locais em runtime
+backend/uploads/

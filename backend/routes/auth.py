@@ -8,6 +8,9 @@ from passlib.context import CryptContext
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 import os
+import logging
+
+logger = logging.getLogger(__name__)
 
 from models.models import User
 from database import get_db
@@ -58,11 +61,29 @@ def decode_token(token: str) -> dict:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token inválido")
 
 
+LAST_SEEN_THROTTLE = timedelta(minutes=10)
+
+
+def touch_last_seen(user: User, db: Session, force: bool = False) -> None:
+    """Grava o último acesso do usuário, no máximo uma vez a cada 10 minutos."""
+    now = datetime.utcnow()
+    last = getattr(user, "last_seen_at", None)
+    if not force and last is not None and now - last < LAST_SEEN_THROTTLE:
+        return
+    try:
+        user.last_seen_at = now
+        db.commit()
+    except Exception as exc:  # nunca derruba a requisição por causa do rastreio
+        db.rollback()
+        logger.warning(f"Falha ao atualizar last_seen_at de {getattr(user, 'id', '?')}: {exc}")
+
+
 def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)) -> User:
     payload = decode_token(token)
     user = db.query(User).filter(User.id == payload["sub"]).first()
     if not user or not user.is_active:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Usuário não encontrado")
+    touch_last_seen(user, db)
     return user
 
 
@@ -168,6 +189,10 @@ def login(body: LoginRequest, db: Session = Depends(get_db)):
     if not password_ok:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Credenciais inválidas")
 
+    if not user.is_active:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Conta suspensa. Entre em contato com o suporte.")
+
+    touch_last_seen(user, db, force=True)
     token = create_token(user.id, user.role)
     return TokenResponse(token=token, role=user.role)
 

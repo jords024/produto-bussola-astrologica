@@ -6,6 +6,7 @@ import os
 from datetime import datetime, timedelta
 from typing import Optional, Set, Tuple
 
+from services.invite_revocation_service import compute_invite_status, revocation_info
 from models.models import UserInvite
 
 
@@ -92,12 +93,7 @@ def get_invite_url(token: str) -> Tuple[str, str]:
 def serialize_invite_status(invite: UserInvite) -> dict:
     """Serializa o status completo de um UserInvite para consulta externa/admin."""
     now = datetime.utcnow()
-    if invite.is_used:
-        invite_status = "used"
-    elif invite.expires_at and invite.expires_at < now:
-        invite_status = "expired"
-    else:
-        invite_status = "active"
+    invite_status = compute_invite_status(invite, now)
 
     invite_path, invite_url = get_invite_url(invite.token)
 
@@ -111,6 +107,7 @@ def serialize_invite_status(invite: UserInvite) -> dict:
         "validity_type": invite.validity_type,
         "expires_at": invite.expires_at.isoformat() + "Z" if invite.expires_at else None,
         "status": invite_status,
+        **revocation_info(invite, now),
         "is_used": bool(invite.is_used),
         "used_at": invite.used_at.isoformat() + "Z" if invite.used_at else None,
         "used_by_id": str(invite.used_by_id) if invite.used_by_id else None,

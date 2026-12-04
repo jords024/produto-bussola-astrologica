@@ -14,6 +14,7 @@ from models.models import User, UserInvite, RegistrationVerification
 from routes.auth import require_admin, get_admin_or_api_key, hash_password, create_token, JWT_SECRET, JWT_ALGORITHM
 from services.brevo_service import send_brevo_verification_code, send_brevo_verification_link
 from services.request_limit_service import validate_optional_limit, normalize_limit_mode
+from services.invite_revocation_service import compute_invite_status, ensure_invite_not_revoked, revocation_info
 from services.invite_upgrade_service import (
     get_invite_url,
     merge_benefit_limit,
@@ -163,12 +164,7 @@ def list_invites(
 
     items = []
     for inv in invites:
-        if inv.is_used:
-            invite_status = "used"
-        elif inv.expires_at and inv.expires_at < now:
-            invite_status = "expired"
-        else:
-            invite_status = "active"
+        invite_status = compute_invite_status(inv, now)
 
         items.append({
             "id": inv.id,
@@ -187,6 +183,7 @@ def list_invites(
             "is_used": inv.is_used,
             "used_at": inv.used_at.isoformat() + "Z" if inv.used_at else None,
             "status": invite_status,
+            **revocation_info(inv, now),
             "invite_path": f"/cadastro?token={inv.token}",
         })
 
@@ -394,6 +391,8 @@ def validate_invite(token: str, db: Session = Depends(get_db)):
             detail="Este link de convite já foi utilizado.",
         )
 
+    ensure_invite_not_revoked(invite)
+
     if invite.expires_at and invite.expires_at < datetime.utcnow():
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -544,6 +543,8 @@ def request_register_code(
             detail="Este link de convite já foi utilizado.",
         )
 
+    ensure_invite_not_revoked(invite)
+
     if invite.expires_at and invite.expires_at < datetime.utcnow():
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -630,6 +631,8 @@ def verify_register_code(
             detail="Este link de convite já foi utilizado.",
         )
 
+    ensure_invite_not_revoked(invite)
+
     if invite.expires_at and invite.expires_at < datetime.utcnow():
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -687,6 +690,7 @@ def verify_register_link(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Este link de convite é inválido ou já foi utilizado.",
         )
+    ensure_invite_not_revoked(invite)
     if invite.expires_at and invite.expires_at < datetime.utcnow():
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Este link de convite expirou.")
 
@@ -729,6 +733,7 @@ def resend_register_code(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Convite inválido ou já utilizado.",
         )
+    ensure_invite_not_revoked(invite)
 
     clean_email = (body.email or "").strip().lower()
     verification = (
@@ -778,6 +783,8 @@ def register_with_invite(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Este link de convite já foi utilizado.",
         )
+
+    ensure_invite_not_revoked(invite)
 
     if invite.expires_at and invite.expires_at < datetime.utcnow():
         raise HTTPException(

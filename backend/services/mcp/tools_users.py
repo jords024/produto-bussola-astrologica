@@ -23,7 +23,7 @@ from pydantic import BaseModel, EmailStr
 from sqlalchemy import Date, cast, func
 from sqlalchemy.orm import Session
 
-from models.models import AstroProfile, User
+from models.models import Analise, AstroProfile, User
 from routes.auth import JWT_ALGORITHM, JWT_SECRET, hash_password
 from routes.invites import validate_strong_password
 from routes.request_limits import (
@@ -143,6 +143,19 @@ def _resolve_user(db: Session, user_id: Optional[str] = None, email: Optional[st
     if not user:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Usuário não encontrado.")
     return user
+
+
+def _iso_or_none(dt: Optional[datetime]) -> Optional[str]:
+    return dt.isoformat() + "Z" if dt else None
+
+
+def _activity_fields(user: User, last_ai: Optional[datetime]) -> Dict[str, Any]:
+    return {
+        "last_seen_at": _iso_or_none(getattr(user, "last_seen_at", None)),
+        "ultima_analise_em": _iso_or_none(last_ai),
+        "suspended_at": _iso_or_none(getattr(user, "suspended_at", None)),
+        "suspension_reason": getattr(user, "suspension_reason", None),
+    }
 
 
 def _assert_not_super_admin(user: User, action_msg: str) -> None:
@@ -316,6 +329,22 @@ def tool_listar_usuarios(args: Dict[str, Any], db: Session, admin_user: User) ->
     if role:
         q = q.filter(User.role == role)
 
+    if bool(args.get("sem_vencimento", False)):
+        q = q.filter(User.access_expires_at.is_(None), User.role != "admin")
+
+    if args.get("inativo_ha_dias") is not None:
+        try:
+            inactive_days = max(1, int(args.get("inativo_ha_dias")))
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=400, detail="'inativo_ha_dias' deve ser um número inteiro.")
+        cutoff = datetime.utcnow() - timedelta(days=inactive_days)
+        recent_ai = (
+            db.query(Analise.id)
+            .filter(Analise.user_id == User.id, Analise.status == "ok", Analise.created_at >= cutoff)
+            .exists()
+        )
+        q = q.filter(func.coalesce(User.last_seen_at, User.created_at) < cutoff, ~recent_ai)
+
     search = (args.get("search") or "").strip()
     if search:
         like = f"%{search}%"
@@ -339,21 +368,33 @@ def tool_listar_usuarios(args: Dict[str, Any], db: Session, admin_user: User) ->
 
     usage_by_user = count_all_users_ai_requests(db)
     super_email = _super_admin_email()
+    page_ids = [str(u.id) for u in users]
+    last_ai_by_user = (
+        dict(
+            (str(uid), dt)
+            for uid, dt in db.query(Analise.user_id, func.max(Analise.created_at))
+            .filter(Analise.status == "ok", Analise.user_id.in_(page_ids))
+            .group_by(Analise.user_id)
+            .all()
+        )
+        if page_ids
+        else {}
+    )
 
     items = []
     for u in users:
         is_super = (u.email.strip().lower() == super_email) if u.email else False
         usage = usage_by_user.get(str(u.id), {})
-        items.append(
-            serialize_panel_user(
-                u,
-                is_super=is_super,
-                is_current=(str(u.id) == str(admin_user.id)),
-                include_birth_summary=True,
-                daily_used=usage.get("daily_used", 0),
-                total_used=usage.get("total_used", 0),
-            )
+        item = serialize_panel_user(
+            u,
+            is_super=is_super,
+            is_current=(str(u.id) == str(admin_user.id)),
+            include_birth_summary=True,
+            daily_used=usage.get("daily_used", 0),
+            total_used=usage.get("total_used", 0),
         )
+        item.update(_activity_fields(u, last_ai_by_user.get(str(u.id))))
+        items.append(item)
 
     total_pages = max(1, math.ceil(total / limit)) if total else 0
     return {"items": items, "total": total, "page": page, "limit": limit, "total_pages": total_pages}
@@ -376,6 +417,12 @@ def tool_obter_usuario(args: Dict[str, Any], db: Session, admin_user: User) -> D
         total_used=usage["total_used"],
     )
     payload["extra_profiles_count"] = int(extra_profiles_count)
+    last_ai = (
+        db.query(func.max(Analise.created_at))
+        .filter(Analise.user_id == user.id, Analise.status == "ok")
+        .scalar()
+    )
+    payload.update(_activity_fields(user, last_ai))
     payload["active_ai_model"] = model_info["model"]
     payload["active_ai_phase"] = model_info["phase"]
     payload["effective_max_model"] = model_info["effective_max_model"]
@@ -414,7 +461,13 @@ def tool_atualizar_usuario(args: Dict[str, Any], db: Session, admin_user: User) 
         user.role = clean_role
 
     if "is_active" in args and args["is_active"] is not None:
-        user.is_active = bool(args["is_active"])
+        new_active = bool(args["is_active"])
+        if user.is_active and not new_active:
+            user.suspended_at = datetime.utcnow()
+        elif new_active:
+            user.suspended_at = None
+            user.suspension_reason = None
+        user.is_active = new_active
 
     effective_role = user.role
     if effective_role == "admin" or bool(args.get("clear_expiration", False)):
