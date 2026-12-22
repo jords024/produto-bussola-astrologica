@@ -3,7 +3,7 @@
 import React from "react";
 
 interface MultipleProfilesPermissionFieldsProps {
-  role: "client" | "admin";
+  role: "client" | "internal_client" | "admin";
   allowMultiple: boolean;
   onAllowChange: (val: boolean) => void;
   unlimited: boolean;

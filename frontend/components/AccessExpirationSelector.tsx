@@ -5,7 +5,7 @@ import React from "react";
 export type AccessPreset = "lifetime" | "7" | "30" | "90" | "365" | "custom";
 
 interface AccessExpirationSelectorProps {
-  role: "client" | "admin";
+  role: "client" | "internal_client" | "admin";
   preset: AccessPreset;
   customDate: string;
   currentExpiresAt?: string | null;

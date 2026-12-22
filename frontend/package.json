@@ -22,7 +22,7 @@
     "@types/react": "^18",
     "@types/react-dom": "^18",
     "@vitejs/plugin-react": "^4.7.0",
-    "jsdom": "^26.1.0",
+    "jsdom": "^29.1.1",
     "postcss": "^8",
     "tailwindcss": "^4.3.3",
     "typescript": "^5",

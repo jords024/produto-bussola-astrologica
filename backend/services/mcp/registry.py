@@ -22,7 +22,9 @@ from services.mcp.tools_invites import (
 )
 from services.mcp.tools_metrics import (
     tool_custo_ia,
+    tool_listar_leituras,
     tool_listar_perguntas_alunos,
+    tool_obter_leitura,
     tool_listar_usuarios_inativos,
     tool_reativar_usuario,
     tool_resumo_perfis_extras,
@@ -476,7 +478,7 @@ _TOOLS: List[McpToolDef] = [
     ),
     McpToolDef(
         name="listar_perguntas_alunos",
-        description="Perguntas que os alunos fizeram nas leituras, com nome e e-mail do aluno, área, data e a resposta (síntese da IA e interpretações por planeta). Dados pessoais: anonimize antes de publicar.",
+        description="Somente leituras em que o aluno escreveu uma pergunta livre, com nome/e-mail, área, data e resposta. Para TODAS as leituras (inclusive as padrão, sem pergunta) use listar_leituras.",
         category="read",
         input_schema={
             "type": "object",
@@ -525,6 +527,42 @@ _TOOLS: List[McpToolDef] = [
             "additionalProperties": False,
         },
         handler=tool_resumo_perfis_extras,
+    ),
+    McpToolDef(
+        name="listar_leituras",
+        description="Lista TODAS as leituras geradas pelos alunos (padrão do dia, período e com pergunta), mais recentes primeiro, com nome/e-mail do aluno, data/hora, área, pergunta (se houver) e o conteúdo completo da IA (síntese, interpretações por planeta, posições). Filtre por aluno (user_id/email) e período.",
+        category="read",
+        input_schema={
+            "type": "object",
+            "properties": {
+                "data_inicio": {"type": "string", "description": "YYYY-MM-DD (horário de Brasília). Padrão: 30 dias atrás."},
+                "data_fim": {"type": "string", "description": "YYYY-MM-DD (horário de Brasília). Padrão: hoje."},
+                "user_id": {"type": "string"},
+                "email": {"type": "string"},
+                "com_pergunta": {"type": "boolean", "description": "Omitir = todas. true = só com pergunta escrita. false = só leituras padrão sem pergunta."},
+                "area": {"type": "string"},
+                "busca": {"type": "string", "description": "Texto na pergunta ou na síntese."},
+                "status": {"type": "string", "enum": ["ok", "sem_ia", "erro", "todos"], "default": "ok"},
+                "incluir_conteudo": {"type": "boolean", "default": True},
+                "role": {"type": "string", "enum": ["client", "internal_client", "admin", "todos"], "description": "Padrão: todos exceto admin."},
+                "page": {"type": "integer", "minimum": 1, "default": 1},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 50, "default": 20},
+            },
+            "additionalProperties": False,
+        },
+        handler=tool_listar_leituras,
+    ),
+    McpToolDef(
+        name="obter_leitura",
+        description="Conteúdo completo de uma leitura pelo analise_id (aluno, data, pergunta, síntese da IA, interpretações e posições).",
+        category="read",
+        input_schema={
+            "type": "object",
+            "properties": {"analise_id": {"type": "string"}},
+            "required": ["analise_id"],
+            "additionalProperties": False,
+        },
+        handler=tool_obter_leitura,
     ),
 ]
 

@@ -1,24 +1,26 @@
 """
 email_service.py — Bússola Astrológica
-Envio de emails transacionais via Resend.
+Envio de e-mails transacionais (boas-vindas e recuperação de senha) via API REST do Brevo.
 """
-import os
 import logging
-import resend
+import os
+
 from dotenv import load_dotenv
+
+from services.brevo_service import _send_brevo_email
 
 load_dotenv()
 
 logger = logging.getLogger(__name__)
 
-resend.api_key = os.getenv("RESEND_API_KEY", "")
 
-_FROM = os.getenv("RESEND_FROM", "Crassus Gobbi <onboarding@resend.dev>")
-_DASHBOARD_URL = os.getenv("DASHBOARD_URL", "https://bussolaastrologica.com.br/login")
+def _get_dashboard_url() -> str:
+    return os.getenv("DASHBOARD_URL", "https://bussolaastrologica.com.br/login").strip()
 
 
 def _html_boas_vindas(name: str, email: str, password: str, sun_sign: str) -> str:
-    first = name.split()[0]
+    first = name.split()[0] if name and name.strip() else "Cliente"
+    dashboard_url = _get_dashboard_url()
     return f"""<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -83,7 +85,7 @@ def _html_boas_vindas(name: str, email: str, password: str, sun_sign: str) -> st
 
               <!-- CTA -->
               <div style="text-align:center;margin:0 0 28px;">
-                <a href="{_DASHBOARD_URL}"
+                <a href="{dashboard_url}"
                    style="display:inline-block;background:#d4af37;color:#09090b;text-decoration:none;padding:14px 36px;border-radius:8px;font-size:14px;font-weight:bold;letter-spacing:0.5px;">
                   🧭 Acessar Minha Bússola
                 </a>
@@ -115,37 +117,27 @@ def send_boas_vindas(
     sun_sign: str,
 ) -> bool:
     """
-    Envia o email de boas-vindas com as credenciais de acesso.
+    Envia o e-mail de boas-vindas com as credenciais de acesso via API REST do Brevo.
     Retorna True se enviou com sucesso, False se falhou.
     """
-    if not resend.api_key or resend.api_key == "cole_sua_api_key_aqui":
-        logger.warning("RESEND_API_KEY não configurada — email de boas-vindas não enviado.")
-        return False
-
-    first = name.split()[0]
-    try:
-        params: resend.Emails.SendParams = {
-            "from": _FROM,
-            "to": [to_email],
-            "subject": f"🧭 {first}, sua Bússola Astrológica está pronta!",
-            "html": _html_boas_vindas(name, to_email, password, sun_sign),
-        }
-        response = resend.Emails.send(params)
-        logger.info("Email de boas-vindas enviado para '%s' | id=%s", to_email, response.get("id"))
-        return True
-    except Exception:
-        logger.exception("Falha ao enviar email de boas-vindas para '%s'", to_email)
-        return False
+    first = name.split()[0] if name and name.strip() else "Cliente"
+    return _send_brevo_email(
+        to_email=to_email,
+        name=name or "Cliente",
+        subject=f"🧭 {first}, sua Bússola Astrológica está pronta!",
+        html_content=_html_boas_vindas(name, to_email, password, sun_sign),
+        log_hint=f"E-mail de boas-vindas para {to_email}",
+    )
 
 
-def _html_reset_senha(name: str, email: str, new_password: str) -> str:
-    first = name.split()[0] if name else "Cliente"
+def _html_reset_senha_link(name: str, reset_url: str) -> str:
+    first = name.split()[0] if name and name.strip() else "Cliente"
     return f"""<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Recuperação de Senha 🧭</title>
+<title>Redefinição de Senha 🧭</title>
 </head>
 <body style="margin:0;padding:0;background-color:#09090b;font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
   <table width="100%" cellpadding="0" cellspacing="0" style="background-color:#09090b;padding:40px 20px;">
@@ -155,28 +147,28 @@ def _html_reset_senha(name: str, email: str, new_password: str) -> str:
           <tr>
             <td style="padding:36px 40px 24px;text-align:center;border-bottom:1px solid rgba(255,255,255,0.08);">
               <p style="margin:0 0 6px;font-size:11px;letter-spacing:3px;color:#d4af37;text-transform:uppercase;font-weight:600;">Bússola Astrológica</p>
-              <h1 style="margin:0;font-size:24px;color:#f4f4f5;font-weight:700;">Recuperação de Senha</h1>
+              <h1 style="margin:0;font-size:24px;color:#f4f4f5;font-weight:700;">Redefinição de Senha</h1>
             </td>
           </tr>
           <tr>
             <td style="padding:32px 40px;">
               <p style="margin:0 0 20px;font-size:18px;color:#f4f4f5;">Olá, <strong style="color:#d4af37;">{first}</strong> 🧭</p>
               <p style="margin:0 0 16px;font-size:15px;color:#a1a1aa;line-height:1.7;">
-                Recebemos uma solicitação de recuperação de senha para a sua conta na Bússola Astrológica.
+                Recebemos uma solicitação para redefinir a senha da sua conta na Bússola Astrológica.
+                Clique no botão abaixo para escolher sua nova senha:
               </p>
-              <table width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 24px;">
-                <tr>
-                  <td style="background:#09090b;border:1px solid rgba(255,255,255,0.1);border-radius:10px;padding:16px 20px;">
-                    <p style="margin:0 0 8px;font-size:12px;color:#71717a;">Sua nova senha de acesso:</p>
-                    <p style="margin:0;font-size:20px;font-weight:bold;color:#d4af37;font-family:monospace;letter-spacing:2px;">{new_password}</p>
-                  </td>
-                </tr>
-              </table>
-              <div style="text-align:center;margin:0 0 28px;">
-                <a href="{_DASHBOARD_URL}" style="display:inline-block;background:#d4af37;color:#09090b;text-decoration:none;padding:14px 36px;border-radius:8px;font-size:14px;font-weight:bold;">
-                  🧭 Acessar Plataforma
+              <div style="text-align:center;margin:28px 0;">
+                <a href="{reset_url}" style="display:inline-block;background:#d4af37;color:#09090b;text-decoration:none;padding:14px 36px;border-radius:8px;font-size:14px;font-weight:bold;">
+                  🔑 Redefinir Minha Senha
                 </a>
               </div>
+              <p style="margin:0 0 12px;font-size:13px;color:#71717a;line-height:1.6;">
+                Este link é válido por <strong>24 horas</strong>. Se você não solicitou a redefinição, pode ignorar este e-mail com segurança — sua senha atual permanece inalterada.
+              </p>
+              <p style="margin:16px 0 0;font-size:12px;color:#52525b;word-break:break-all;line-height:1.5;">
+                Caso o botão não funcione, copie e cole este link no navegador:<br>
+                <a href="{reset_url}" style="color:#d4af37;">{reset_url}</a>
+              </p>
             </td>
           </tr>
         </table>
@@ -187,22 +179,15 @@ def _html_reset_senha(name: str, email: str, new_password: str) -> str:
 </html>"""
 
 
-def send_password_reset(to_email: str, name: str, new_password: str) -> bool:
-    if not resend.api_key or resend.api_key == "cole_sua_api_key_aqui":
-        logger.warning("RESEND_API_KEY não configurada — email de recuperação não enviado.")
-        return False
-
-    try:
-        params: resend.Emails.SendParams = {
-            "from": _FROM,
-            "to": [to_email],
-            "subject": "🔑 Sua nova senha de acesso — Bússola Astrológica",
-            "html": _html_reset_senha(name, to_email, new_password),
-        }
-        response = resend.Emails.send(params)
-        logger.info("Email de recuperação enviado para '%s' | id=%s", to_email, response.get("id"))
-        return True
-    except Exception:
-        logger.exception("Falha ao enviar email de recuperação para '%s'", to_email)
-        return False
-
+def send_password_reset(to_email: str, name: str, reset_url: str) -> bool:
+    """
+    Envia o e-mail com botão/link para redefinição de senha via API REST do Brevo.
+    Retorna True se enviou com sucesso, False se falhou.
+    """
+    return _send_brevo_email(
+        to_email=to_email,
+        name=name or "Cliente",
+        subject="🔑 Redefina sua senha — Bússola Astrológica",
+        html_content=_html_reset_senha_link(name, reset_url),
+        log_hint=f"E-mail de redefinição de senha para {to_email}",
+    )

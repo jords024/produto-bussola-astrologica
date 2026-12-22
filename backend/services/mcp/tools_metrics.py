@@ -6,6 +6,7 @@ Tools MCP de métricas de negócio (retenção, upsell, custo e produto):
 - usuarios_no_limite
 - custo_ia
 - listar_perguntas_alunos
+- listar_leituras / obter_leitura (todas as leituras, com ou sem pergunta, conteúdo completo)
 - uso_por_area
 - resumo_perfis_extras
 - suspender_usuario / reativar_usuario
@@ -856,3 +857,116 @@ def tool_resumo_perfis_extras(args: Dict[str, Any], db: Session, admin_user: Use
         },
         "top_usuarios": top_users,
     }
+
+
+def _serialize_leitura(a: Analise, u: Optional[User], prof: Optional[AstroProfile], completo: bool) -> Dict[str, Any]:
+    ctx = a.contexto if isinstance(a.contexto, dict) else {}
+    tokens, cost_usd = _row_cost(a.prompt_tokens, a.completion_tokens, a.total_tokens, a.cost_usd, ctx)
+    pergunta = (ctx.get("pergunta") or "").strip() or None
+    item: Dict[str, Any] = {
+        "analise_id": str(a.id),
+        "criado_em": _iso(a.created_at),
+        "criado_em_brasilia": (a.created_at - BRT_OFFSET).strftime("%Y-%m-%d %H:%M") if a.created_at else None,
+        "status": a.status,
+        "data_leitura": a.data_alvo.isoformat() if a.data_alvo else None,
+        "data_fim": ctx.get("data_fim"),
+        "tipo": ctx.get("tipo") or "dia",
+        "area": ctx.get("area"),
+        "area_rotulo": _area_label(ctx.get("area")),
+        "pergunta": pergunta,
+        "tem_pergunta": pergunta is not None,
+        "aluno": {"user_id": str(u.id), "name": u.name, "email": u.email} if u else None,
+        "perfil": (
+            {"profile_id": str(prof.id), "nome": prof.name, "relacao": prof.relationship_label}
+            if prof else None
+        ),
+        "tokens": tokens,
+        "custo_usd": round(cost_usd, 6),
+    }
+    if completo:
+        item["resposta"] = {
+            "sintese_ia": a.sintese,
+            "interpretacoes_por_planeta": a.textos or {},
+            "posicoes": a.posicoes or [],
+            "movimentos_periodo": ctx.get("movimentos_periodo") or [],
+        }
+    return item
+
+
+def _profiles_for(db: Session, analises: Iterable[Analise]) -> Dict[str, AstroProfile]:
+    ids = [a.profile_id for a in analises if a.profile_id]
+    if not ids:
+        return {}
+    return {str(p.id): p for p in db.query(AstroProfile).filter(AstroProfile.id.in_(ids)).all()}
+
+
+def tool_listar_leituras(args: Dict[str, Any], db: Session, admin_user: User) -> Dict[str, Any]:
+    """Todas as leituras (com ou sem pergunta escrita), mais recentes primeiro."""
+    d_start, d_end, start_utc, end_utc = _resolve_range(args)
+    page, limit = _paginate(args, default_limit=20, max_limit=50)
+    incluir_conteudo = True if args.get("incluir_conteudo") is None else bool(args.get("incluir_conteudo"))
+    com_pergunta = args.get("com_pergunta")  # None = todas | True = só com pergunta | False = só sem pergunta
+    status_f = (args.get("status") or "ok").strip().lower()
+    if status_f not in ("ok", "sem_ia", "erro", "todos"):
+        raise HTTPException(status_code=400, detail="status deve ser 'ok', 'sem_ia', 'erro' ou 'todos'.")
+
+    pergunta_col = Analise.contexto["pergunta"].astext
+    has_q = and_(pergunta_col.isnot(None), func.length(func.trim(pergunta_col)) > 0)
+
+    q = (
+        db.query(Analise, User)
+        .outerjoin(User, User.id == Analise.user_id)
+        .filter(Analise.created_at >= start_utc, Analise.created_at < end_utc)
+    )
+    if status_f != "todos":
+        q = q.filter(Analise.status == status_f)
+    rf = _role_filter(User.role, args)
+    if rf is not None:
+        q = q.filter(rf)
+    if com_pergunta is True:
+        q = q.filter(has_q)
+    elif com_pergunta is False:
+        q = q.filter(~has_q)
+    area = (args.get("area") or "").strip().lower()
+    if area:
+        q = q.filter(Analise.contexto["area"].astext == area)
+    busca = (args.get("busca") or "").strip()
+    if busca:
+        like = f"%{busca}%"
+        q = q.filter(or_(pergunta_col.ilike(like), Analise.sintese.ilike(like)))
+    if args.get("user_id") or args.get("email"):
+        target = _resolve_user(db, args.get("user_id"), args.get("email"))
+        q = q.filter(Analise.user_id == target.id)
+
+    total = q.count()
+    rows = q.order_by(Analise.created_at.desc(), Analise.id.asc()).offset((page - 1) * limit).limit(limit).all()
+    profiles = _profiles_for(db, (a for a, _ in rows))
+    items = [
+        _serialize_leitura(a, u, profiles.get(str(a.profile_id)) if a.profile_id else None, incluir_conteudo)
+        for a, u in rows
+    ]
+    return {
+        "periodo": {"inicio": d_start.isoformat(), "fim": d_end.isoformat()},
+        "items": items,
+        "total": total,
+        "page": page,
+        "limit": limit,
+        "total_pages": math.ceil(total / limit) if total else 0,
+        "aviso": "Contém dados pessoais dos alunos. Anonimize antes de publicar em anúncios.",
+    }
+
+
+def tool_obter_leitura(args: Dict[str, Any], db: Session, admin_user: User) -> Dict[str, Any]:
+    analise_id = (args.get("analise_id") or "").strip()
+    if not analise_id:
+        raise HTTPException(status_code=400, detail="Informe 'analise_id'.")
+    try:
+        a = db.query(Analise).filter(Analise.id == analise_id).first()
+    except Exception:
+        db.rollback()
+        a = None
+    if not a:
+        raise HTTPException(status_code=404, detail="Leitura não encontrada.")
+    u = db.query(User).filter(User.id == a.user_id).first() if a.user_id else None
+    prof = db.query(AstroProfile).filter(AstroProfile.id == a.profile_id).first() if a.profile_id else None
+    return _serialize_leitura(a, u, prof, completo=True)

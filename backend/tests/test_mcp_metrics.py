@@ -302,3 +302,28 @@ def test_listar_usuarios_sem_vencimento(created):
     assert not err
     ids = {i["id"] for i in data["items"]}
     assert no_exp in ids and with_exp not in ids
+
+
+def test_listar_leituras_inclui_leituras_sem_pergunta(created):
+    email = f"leit_{uuid.uuid4().hex[:8]}@teste.com"
+    uid = make_user(created, email=email)
+    now = datetime.utcnow()
+    make_analise(uid, now - timedelta(hours=2), contexto={"area": "carreira", "pergunta": "E o emprego?"})
+    padrao = make_analise(uid, now, contexto={"tipo": "dia"}, sintese="Leitura padrão do dia.")
+
+    data, err = call("listar_leituras", {"email": email})
+    assert not err and data["total"] == 2
+    first = data["items"][0]
+    assert first["analise_id"] == padrao and first["tem_pergunta"] is False
+    assert first["resposta"]["sintese_ia"] == "Leitura padrão do dia."
+    assert first["aluno"]["email"] == email
+
+    data, _ = call("listar_leituras", {"email": email, "com_pergunta": False})
+    assert data["total"] == 1
+    data, _ = call("listar_leituras", {"email": email, "com_pergunta": True, "incluir_conteudo": False})
+    assert data["total"] == 1 and "resposta" not in data["items"][0]
+
+    one, err = call("obter_leitura", {"analise_id": padrao})
+    assert not err and one["resposta"]["interpretacoes_por_planeta"] == {"Sol": "texto do sol"}
+    _, err = call("obter_leitura", {"analise_id": str(uuid.uuid4())})
+    assert err

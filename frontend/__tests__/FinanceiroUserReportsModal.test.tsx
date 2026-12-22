@@ -170,7 +170,7 @@ describe("FinanceiroUserReportsModal", () => {
           },
         });
       }
-      return Promise.resolve(mockReportsResponse);
+      return Promise.resolve(mockReports);
     });
 
     render(

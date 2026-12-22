@@ -8,6 +8,7 @@ describe("PaginationControls Component", () => {
     const { container } = render(
       <PaginationControls
         currentPage={1}
+        totalPages={0}
         totalItems={0}
         pageSize={20}
         onPageChange={onPageChange}

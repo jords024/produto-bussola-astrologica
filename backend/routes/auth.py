@@ -201,6 +201,28 @@ class ForgotPasswordRequest(BaseModel):
     email: str
 
 
+def _build_password_reset_token(user: User, hours: int = 24) -> str:
+    """Gera token JWT específico para redefinição de senha."""
+    expire = datetime.utcnow() + timedelta(hours=hours)
+    payload = {
+        "sub": str(user.id),
+        "email": user.email,
+        "type": "reset_password",
+        "exp": expire,
+    }
+    return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
+
+
+def _build_password_reset_url(reset_token: str) -> str:
+    """Monta a URL pública do painel de redefinição de senha."""
+    base_url = (
+        os.getenv("FRONTEND_URL")
+        or os.getenv("DASHBOARD_URL")
+        or "http://localhost:3000"
+    ).strip().rstrip("/")
+    return f"{base_url}/redefinir-senha?token={reset_token}"
+
+
 @router.post("/forgot-password")
 def forgot_password(body: ForgotPasswordRequest, db: Session = Depends(get_db)):
     clean_email = (body.email or "").strip().lower()
@@ -220,15 +242,23 @@ def forgot_password(body: ForgotPasswordRequest, db: Session = Depends(get_db)):
     if not user:
         return {"message": "E-mail de recuperação enviado! Verifique sua caixa de entrada e spam."}
 
-    import secrets
-    temp_password = f"Bussola@{secrets.randbelow(899999) + 100000}!"
-
-    user.password_hash = hash_password(temp_password)
-    db.commit()
+    reset_token = _build_password_reset_token(user, hours=24)
+    reset_url = _build_password_reset_url(reset_token)
 
     from services.email_service import send_password_reset
-    send_password_reset(user.email, user.name or "Cliente", temp_password)
+    sent = send_password_reset(user.email, user.name or "Cliente", reset_url)
+    if not sent:
+        logger.error(
+            "Falha ao enviar e-mail de redefinição para user_id=%s email=%s — senha anterior preservada.",
+            user.id,
+            user.email,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Não foi possível enviar o e-mail de recuperação no momento. Tente novamente mais tarde.",
+        )
 
+    logger.info("Link de redefinição de senha enviado para user_id=%s email=%s.", user.id, user.email)
     return {"message": "E-mail de recuperação enviado com sucesso! Verifique sua caixa de entrada e caixa de spam."}
 
 
@@ -276,14 +306,7 @@ def generate_user_reset_link(
         )
 
     # Gera token JWT específico para redefinição com validade de 24h
-    expire = datetime.utcnow() + timedelta(hours=24)
-    payload = {
-        "sub": str(target_user.id),
-        "email": target_user.email,
-        "type": "reset_password",
-        "exp": expire,
-    }
-    reset_token = jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
+    reset_token = _build_password_reset_token(target_user, hours=24)
 
     return {
         "success": True,
